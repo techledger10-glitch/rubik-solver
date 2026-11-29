@@ -65,7 +65,7 @@ Mean score on the practice set: **671,393** of 1,000,000, against the house
 baseline's 564,967 (its two-phase 1.0.0 at its first solution of at most 22
 moves). Every instance is answered, so the gate passes.
 
-The repository is about 23 KB, far under the 1 MiB limit, and the tables are
+The repository is 27 KB, far under the 1 MiB limit, and the tables are
 built at run time in under a second, so nothing large is committed.
 
 ## Layout
