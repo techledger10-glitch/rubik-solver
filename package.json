@@ -1,0 +1,6 @@
+{
+  "name": "rubik-solver",
+  "private": true,
+  "type": "module",
+  "description": "Two-phase Rubik's Cube solver for make.fun's rubiks-cube-solver-01 bounty"
+}
