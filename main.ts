@@ -13,7 +13,7 @@ const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 // Nodes are counted, not seconds: the budget is split evenly over the set, and the same budget
 // answers the same moves however fast the machine is.
-const NODES_PER_CUBE = 6_000_000;
+const NODES_PER_CUBE = 4_000_000;
 
 const ids = readdirSync(INPUT_DIR).sort();
 for (const id of ids) {

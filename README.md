@@ -26,9 +26,13 @@ The solver is a two-phase search:
    tables: corner permutation × slice permutation and UD-edge permutation ×
    slice permutation (40,320 × 24 states each).
 
-The program aims at a short total first and works down, spending a fixed number
-of nodes on each cube. It never reads the clock, so two runs write the same
-bytes — the bounty executes every entry twice and compares them.
+The program takes a seed solution at a short total, then walks every phase-1
+path again with the bound one move under the best so far, and finishes with
+passes that aim below it. Each cube is solved twice — as it is and inverted —
+and the shorter answer is kept, because the two-phase split is not symmetric
+under inversion. It spends a fixed number of nodes on each cube and never reads
+the clock, so two runs write the same bytes: the bounty executes every entry
+twice and compares them.
 
 ## Run it
 
@@ -48,7 +52,7 @@ Ten cubes, scramble lengths 16 to 18 (par 14 to 16):
 | --- | --- | --- |
 | i001 | 16 | 14 |
 | i002 | 20 | 15 |
-| i003 | 20 | 14 |
+| i003 | 18 | 14 |
 | i004 | 21 | 14 |
 | i005 | 19 | 16 |
 | i006 | 20 | 14 |
@@ -57,11 +61,11 @@ Ten cubes, scramble lengths 16 to 18 (par 14 to 16):
 | i009 | 20 | 16 |
 | i010 | 20 | 15 |
 
-Mean score on the practice set: **662,198** of 1,000,000, against the house
+Mean score on the practice set: **671,393** of 1,000,000, against the house
 baseline's 564,967 (its two-phase 1.0.0 at its first solution of at most 22
 moves). Every instance is answered, so the gate passes.
 
-The repository is about 20 KB, far under the 1 MiB limit, and the tables are
+The repository is about 23 KB, far under the 1 MiB limit, and the tables are
 built at run time in under a second, so nothing large is committed.
 
 ## Layout

@@ -134,3 +134,29 @@ export function isSolved(c) {
   for (let i = 0; i < 12; i++) if (c.ep[i] !== i || c.eo[i] !== 0) return false;
   return true;
 }
+
+// Turning in place, with scratch buffers, for the search's hot loop.
+const SCRATCH = { cp: new Array(8), co: new Array(8), ep: new Array(12), eo: new Array(12) };
+export function turnInPlace(c, m) {
+  const mv = MOVES[m];
+  const scp = SCRATCH.cp, sco = SCRATCH.co, sep = SCRATCH.ep, seo = SCRATCH.eo;
+  for (let i = 0; i < 8; i++) { scp[i] = c.cp[mv.cp[i]]; sco[i] = (c.co[mv.cp[i]] + mv.co[i]) % 3; }
+  for (let i = 0; i < 12; i++) { sep[i] = c.ep[mv.ep[i]]; seo[i] = (c.eo[mv.ep[i]] + mv.eo[i]) % 2; }
+  for (let i = 0; i < 8; i++) { c.cp[i] = scp[i]; c.co[i] = sco[i]; }
+  for (let i = 0; i < 12; i++) { c.ep[i] = sep[i]; c.eo[i] = seo[i]; }
+}
+
+/** The inverse move of m: the same face, the other way. */
+export const INVERSE = Array.from({ length: 18 }, (_, m) => (m - (m % 3)) + (m % 3 === 0 ? 2 : m % 3 === 1 ? 1 : 0));
+
+/** The cube's inverse in the group: the state a cube is in when the cube's moves, undone, are done. */
+export function invert(c) {
+  const out = solvedCube();
+  for (let i = 0; i < 8; i++) { out.cp[c.cp[i]] = i; out.co[c.cp[i]] = (3 - c.co[i]) % 3; }
+  for (let i = 0; i < 12; i++) { out.ep[c.ep[i]] = i; out.eo[c.ep[i]] = c.eo[i]; }
+  return out;
+}
+
+export function copyCube(c) {
+  return { cp: c.cp.slice(), co: c.co.slice(), ep: c.ep.slice(), eo: c.eo.slice() };
+}

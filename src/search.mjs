@@ -1,8 +1,10 @@
-// The two-phase search: a phase-1 depth-first walk that reaches the subgroup where corners are
-// oriented, edges are oriented and the four slice edges sit in the slice, then a phase-2 walk
-// inside that subgroup. It first takes any solution, then tries to shorten it, one total length at
-// a time, spending a fixed number of nodes so two runs of the program answer the same.
-import { turn } from './cube.mjs';
+// The two-phase search: a phase-1 depth-first walk to the subgroup where corners are oriented,
+// edges are oriented and the four slice edges sit in the slice, then a phase-2 walk inside that
+// subgroup. It aims at a short total first and works down, spending a fixed number of nodes so two
+// runs of the program answer the same. The cube is solved twice, once as it is and once inverted,
+// and the shorter answer is kept: the two-phase split is not symmetric under inversion, so the two
+// views reach different solutions for the same budget.
+import { copyCube, invert, INVERSE, turnInPlace } from './cube.mjs';
 import {
   T, h1, h2, twistOf, flipOf, sliceOf, cornerPermOf, edge8PermOf, slicePermOf, PHASE2_MOVES,
 } from './tables.mjs';
@@ -10,13 +12,13 @@ import {
 const faceOf = (m) => (m / 3) | 0;
 const OPPOSITE = [3, 4, 5, 0, 1, 2];
 const MAX_D1 = 12;
-const cloneCube = (c) => ({ cp: c.cp.slice(), co: c.co.slice(), ep: c.ep.slice(), eo: c.eo.slice() });
 
-export function solve(cube, budget) {
+export function solveOne(startCube, budget) {
   let nodesLeft = budget;
-  const tw0 = twistOf(cube.co), fl0 = flipOf(cube.eo), sl0 = sliceOf(cube.ep);
+  let cur = copyCube(startCube);
   const path = [];
   let found = null;
+  let bestLen = 0;
 
   function phase2(c, limit, out) {
     const cp0 = cornerPermOf(c.cp), e80 = edge8PermOf(c.ep), sp0 = slicePermOf(c.ep);
@@ -25,8 +27,7 @@ export function solve(cube, budget) {
       if (nodesLeft <= 0) return false;
       nodesLeft--;
       if (cp === 0 && e8 === 0 && sp === 0) return true;
-      const h = h2(cp, e8, sp);
-      if (depth + h > limit) return false;
+      if (depth + h2(cp, e8, sp) > limit) return false;
       for (let i = 0; i < PHASE2_MOVES.length; i++) {
         const m = PHASE2_MOVES[i];
         const f = faceOf(m);
@@ -44,20 +45,17 @@ export function solve(cube, budget) {
     return true;
   }
 
-  let bestLen = 0; // 0 while no solution is known: pass A uses `total`, pass B the best so far
   function phase1(tw, fl, sl, depth, lastFace, limit1, total) {
     if (nodesLeft <= 0) return false;
     nodesLeft--;
     if (depth > 0 && tw === 0 && fl === 0 && sl === 0) {
       const lf = faceOf(path[path.length - 1]);
       if (lf !== 0 && lf !== 3) {
-        const c = cloneCube(cube);
-        for (const m of path) turn(c, m);
-        const cp = cornerPermOf(c.cp), e8 = edge8PermOf(c.ep), sp = slicePermOf(c.ep);
+        const cp = cornerPermOf(cur.cp), e8 = edge8PermOf(cur.ep), sp = slicePermOf(cur.ep);
         const cap = bestLen > 0 ? bestLen - 1 : total;
         if (depth + h2(cp, e8, sp) <= cap) {
           const out = [];
-          if (phase2(c, cap - depth, out)) {
+          if (phase2(cur, cap - depth, out)) {
             found = path.concat(out);
             if (bestLen > 0) bestLen = found.length;
             return true;
@@ -75,28 +73,29 @@ export function solve(cube, budget) {
       const nsl = T.sliceMove[sl * 18 + m];
       if (depth + 1 + h1(ntw, nfl, nsl) > limit1) continue;
       path.push(m);
+      turnInPlace(cur, m);
       if (phase1(ntw, nfl, nsl, depth + 1, f, limit1, total)) return true;
+      turnInPlace(cur, INVERSE[m]);
       path.pop();
       if (nodesLeft <= 0) return false;
     }
     return false;
   }
 
-  // 1. Aim at a short total first and work down: each pass walks every phase-1 path and asks
-  // phase 2 for what is left of that total, so a pass at 21 gives a solution quickly and the
-  // passes below it only spend what the budget still has.
+  const tw0 = twistOf(startCube.co), fl0 = flipOf(startCube.eo), sl0 = sliceOf(startCube.ep);
   const lb = h1(tw0, fl0, sl0);
   let best = null;
-  const passA = budget; // the downward passes get it all; the walk below only runs if they leave any
-  nodesLeft = passA;
-  for (let total = 21; total >= Math.max(lb, 1); total--) {
-    const cap = Math.max(50000, Math.floor(nodesLeft / 3));
+
+  // 1. A seed at a short total: one pass at 21, then 22 and 23 only if that found nothing.
+  for (let total = 21; total <= 23 && best === null; total++) {
+    cur = copyCube(startCube);
+    const cap = Math.max(50000, Math.floor(budget / 4));
     const save = nodesLeft;
     nodesLeft = Math.min(nodesLeft, cap);
     found = null;
     if (lb === 0) {
       const out = [];
-      if (phase2(cube, total, out)) { found = out; }
+      if (phase2(cur, total, out)) found = out;
     }
     for (let d1 = 1; d1 <= Math.min(MAX_D1, total) && found === null; d1++) {
       path.length = 0;
@@ -107,24 +106,50 @@ export function solve(cube, budget) {
     if (found !== null) best = found;
     if (nodesLeft <= 0) break;
   }
-  nodesLeft = Math.max(0, budget - (passA - Math.max(0, nodesLeft)));
 
-  // 2. One walk over every phase-1 path, always asking phase 2 for one move less than the best so
-  // far, so the budget after the first pass tightens the answer instead of repeating work.
-  if (best !== null) {
+  // 1b. One walk over every phase-1 path with the bound one move under the best so far, so the
+  // rest of the budget tightens the answer instead of repeating the passes above.
+  if (best !== null && nodesLeft > 0) {
     bestLen = best.length;
     for (let d1 = 1; d1 <= MAX_D1 && nodesLeft > 0; d1++) {
       const limit1 = Math.min(d1, bestLen - 1);
       if (limit1 < 1) break;
+      cur = copyCube(startCube);
       path.length = 0;
       found = null;
       phase1(tw0, fl0, sl0, 0, -1, limit1, 0);
       if (found !== null && found.length < best.length) best = found;
     }
   }
-  // 3. Nothing within budget at a short length: take any solution at all, which the plain walk
+
+  // 1c. Whatever the walk left: aim at one move under the best and work down, which reaches
+  // different phase-1 paths than the walk did.
+  if (best !== null && nodesLeft > 0) {
+    for (let total = best.length - 1; total >= Math.max(lb, 1) && nodesLeft > 0; total--) {
+      cur = copyCube(startCube);
+      const cap = Math.max(50000, Math.floor(nodesLeft / 2));
+      const save = nodesLeft;
+      nodesLeft = Math.min(nodesLeft, cap);
+      found = null;
+      if (lb === 0) {
+        const out = [];
+        if (phase2(cur, total, out)) found = out;
+      }
+      for (let d1 = 1; d1 <= Math.min(MAX_D1, total) && found === null; d1++) {
+        path.length = 0;
+        if (phase1(tw0, fl0, sl0, 0, -1, d1, total)) break;
+        if (nodesLeft <= 0) break;
+      }
+      nodesLeft = save - (Math.min(save, cap) - Math.max(0, nodesLeft));
+      if (found !== null && found.length < best.length) best = found;
+      if (nodesLeft <= 0) break;
+    }
+  }
+
+  // 2. Nothing within budget at a short length: take any solution at all, which the plain walk
   // always finds, so the answer is never empty.
   if (best === null) {
+    cur = copyCube(startCube);
     nodesLeft = Math.max(nodesLeft, budget);
     found = null;
     for (let d1 = 1; d1 <= MAX_D1 && found === null; d1++) {
@@ -134,4 +159,13 @@ export function solve(cube, budget) {
     best = found;
   }
   return best;
+}
+
+export function solve(cube, budget) {
+  const forward = solveOne(cube, Math.floor(budget / 2));
+  const backward = solveOne(invert(cube), budget - Math.floor(budget / 2));
+  const mapped = backward === null ? null : backward.slice().reverse().map((m) => INVERSE[m]);
+  if (forward === null) return mapped;
+  if (mapped === null) return forward;
+  return mapped.length < forward.length ? mapped : forward;
 }
